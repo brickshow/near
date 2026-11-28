@@ -2,14 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listAlerts, type EventAlert } from "../../lib/calendar";
 import { speakNear, stopNearVoice } from "../../lib/voice";
 import { dateKey } from "../../lib/calendarTime";
+import type { Goal } from "../../lib/faithJourney";
 
-type Props = { voiceName: string };
+type Props = { voiceName: string; faithGoal?: Goal; onLater?: () => void; onOpenFaith?: () => void };
 
-export function ReminderPreviewPage({ voiceName }: Props) {
+export function ReminderPreviewPage({ voiceName, faithGoal, onLater, onOpenFaith }: Props) {
   const [alerts, setAlerts] = useState<EventAlert[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const spoken = useRef(new Set<number>());
+  const spokenFaith = useRef(new Set<number>());
 
   const refresh = async () => {
     try { setAlerts(await listAlerts()); setError(""); }
@@ -30,18 +32,32 @@ export function ReminderPreviewPage({ voiceName }: Props) {
   }, [voiceName]);
 
   useEffect(() => {
+    if (faithGoal) {
+      if (spokenFaith.current.has(faithGoal.id)) return;
+      spokenFaith.current.add(faithGoal.id);
+      speakNear(`A gentle reminder. You made space for ${faithGoal.title}. Begin again whenever you're ready.`, voiceName, { rate: 0.95 });
+      return;
+    }
     const next = alerts.find(alert => !spoken.current.has(alert.alert_id));
     if (next) {
       spoken.current.add(next.alert_id);
       readReminder(next);
     }
-    return () => stopNearVoice();
-  }, [alerts, readReminder]);
+  }, [alerts, faithGoal, readReminder, voiceName]);
+  useEffect(() => () => stopNearVoice(), []);
 
   return <section className="flex h-full min-h-0 w-full flex-col items-center justify-center gap-2 overflow-hidden px-5 py-2 text-center text-[#edf4f6]" aria-label="Event reminders">
     {error && <p className="m-0 text-[9px] text-[#ff9c8f]" role="alert">{error}</p>}
     <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden" aria-live="polite">
-      {loading ? <p className="text-[10px] text-[#aab7c4]" role="status">Loading reminders...</p> : alerts.length === 0 ? <p className="text-[10px] text-[#aab7c4]">No reminders.</p> : (() => {
+      {faithGoal ? <div className="mx-auto flex w-full max-w-[460px] flex-col items-center justify-center px-4 text-center">
+        <p className="mb-0.5 mt-0 text-[11px] leading-tight text-[#aab7c4]">A gentle reminder</p>
+        <h2 className="m-0 max-w-full break-words text-[15px] font-semibold leading-snug">{faithGoal.title}</h2>
+        <p className="mb-0 mt-1.5 max-w-full text-[10px] leading-tight text-[#aab7c4]">You made space for this. Begin again whenever you’re ready.</p>
+        <div className="mt-2.5 flex flex-wrap justify-center gap-2">
+          <button type="button" className="rounded-lg border border-[#7899aa55] bg-[#213545] px-3 py-1.5 text-[10px] text-[#edf4f6] hover:bg-[#2c4558]" onClick={onLater}>Maybe later</button>
+          <button type="button" className="rounded-lg border border-[#49dceb] bg-[#49dceb] px-3 py-1.5 text-[10px] font-semibold text-[#052b3a] hover:bg-[#75eaf4]" onClick={onOpenFaith}>Open Faith Journey</button>
+        </div>
+      </div> : loading ? <p className="text-[10px] text-[#aab7c4]" role="status">Loading reminders...</p> : alerts.length === 0 ? <p className="text-[10px] text-[#aab7c4]">No reminders.</p> : (() => {
         const alert = alerts[0];
         return <div key={alert.alert_id} className="mx-auto flex w-full max-w-[460px] flex-col items-center justify-center px-4 text-center">
           <p className="mb-0.5 mt-0 text-[11px] leading-tight text-[#aab7c4]">Hey brother, you have</p>

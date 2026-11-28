@@ -34,6 +34,7 @@ import { loadReminderPreferences } from "./lib/reminderPreferences";
 import type { HomeSection } from "./components/HomeNavigation";
 import { DailyVersePage } from "./pages/home/DailyVersePage";
 import { ReminderPreviewPage } from "./pages/home/ReminderPreviewPage";
+import type { Goal } from "./lib/faithJourney";
 import { QuietModePage } from "./pages/home/QuietModePage";
 import { ListeningPage } from "./pages/conversation/ListeningPage";
 import { UnderstandingRequestPage } from "./pages/conversation/UnderstandingRequestPage";
@@ -110,16 +111,25 @@ function App() {
   const [appModal, setAppModal] = useState<AppModalContent | null>(null);
   const [reminderVisible, setReminderVisible] = useState(false);
   const [reminderCycle, setReminderCycle] = useState(0);
+  const [faithReminder, setFaithReminder] = useState<Goal | null>(null);
   const reminderCloseTimer = useRef<number | undefined>(undefined);
   const closeReminder = useCallback(() => {
     if (reminderCloseTimer.current !== undefined) window.clearTimeout(reminderCloseTimer.current);
     reminderCloseTimer.current = undefined;
     setReminderVisible(false);
+    setFaithReminder(null);
     setHomeTab("Home");
     setPage("home");
     void resizeNotch(false, false);
   }, [resizeNotch]);
   const showEventReminder = useCallback(() => {
+    setFaithReminder(null);
+    setReminderVisible(true);
+    setReminderCycle(cycle => cycle + 1);
+    void resizeNotch(true, true);
+  }, [resizeNotch]);
+  const showFaithReminder = useCallback((goal: Goal) => {
+    setFaithReminder(goal);
     setReminderVisible(true);
     setReminderCycle(cycle => cycle + 1);
     void resizeNotch(true, true);
@@ -134,7 +144,7 @@ function App() {
     };
   }, [reminderVisible, reminderCycle, closeReminder]);
   useEventReminders(!windowKind && isTauri(), showEventReminder);
-  useFaithReminders(!windowKind && isTauri(), goal => setAppModal({ title: "A gentle reminder", message: `You made space for “${goal.title}”. Begin again whenever you’re ready.`, confirmLabel: "Open Faith Journey", cancelLabel: "Maybe later", onConfirm: () => { void openDockedWindow("faith"); } }));
+  useFaithReminders(!windowKind && isTauri(), showFaithReminder);
   useEffect(() => {
     if (windowKind) return;
     void getAllWebviewWindows().then(windows => {
@@ -822,7 +832,13 @@ function App() {
             className={`relative z-[1] overflow-x-hidden overscroll-contain ${reminderVisible || page === "test-voice" || page === "bible-setup" || page === "listening" ? "overflow-y-hidden" : "overflow-y-auto [scrollbar-color:rgba(140,170,196,0.35)_transparent] [scrollbar-width:thin]"} ${showProgress ? "h-[calc(100%-60px)]" : "h-[calc(100%-30px)]"}`}
             key={page}
           >
-            {reminderVisible ? <ReminderPreviewPage key={reminderCycle} voiceName={nearVoice} /> : renderPage()}
+            {reminderVisible ? <ReminderPreviewPage
+              key={reminderCycle}
+              voiceName={nearVoice}
+              faithGoal={faithReminder ?? undefined}
+              onLater={closeReminder}
+              onOpenFaith={() => { closeReminder(); void openDockedWindow("faith"); }}
+            /> : renderPage()}
           </div>
           {showProgress && <PageProgress page={page} onNavigate={navigate} />}
         </div>
